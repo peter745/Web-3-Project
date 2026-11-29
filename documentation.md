@@ -1,4 +1,4 @@
-# documentation.md (study notes)
+# documentation.md
 
 ## 1. Overview
 
