@@ -11,7 +11,6 @@ contract Escrow {
     // The 4 states a deal can be in. They are numbered 0, 1, 2, 3 in this order.
     enum DealStatus { FUNDED, DISPUTED, COMPLETED, REFUNDED }
 
-    // Everything we store about one deal.
     struct Deal {
         address buyer;
         address seller;
@@ -22,9 +21,7 @@ contract Escrow {
         string disputeReason;  // empty unless a dispute was opened
     }
 
-    // Finds a deal by its ID number. "private" means other contracts cannot read it directly
-    // (verifyDeal lets people look at a deal instead). It does NOT mean secret: anyone can
-    // still read all blockchain data with the right tools.
+    // Finds a deal by its ID number.
     mapping(uint256 => Deal) private deals;
 
     // How many deals exist so far. Deal IDs start at 1.
@@ -42,8 +39,7 @@ contract Escrow {
     event FundsWithdrawn(uint256 indexed dealId, address indexed seller, uint256 amount);
 
     // ---------------------------------------------------------------
-    // Modifiers (checks that run before a function body; "_;" is where the function runs)
-    // Always put dealExists first, then the role modifier.
+    // Modifiers 
     // ---------------------------------------------------------------
 
     // Stops the call if the deal ID was never created.
@@ -75,7 +71,6 @@ contract Escrow {
     // ---------------------------------------------------------------
 
     // 1. createDeal: the caller becomes the buyer and locks the ETH they send.
-    // "payable" lets the function receive ETH. The amount sent is in msg.value.
     function createDeal(address seller, address arbiter) external payable returns (uint256) {
         // The deal must hold some money, otherwise it is pointless.
         require(msg.value > 0, "Payment must be more than 0");
@@ -108,7 +103,6 @@ contract Escrow {
     }
 
     // 2. confirmDelivery: the buyer says the goods arrived, so the seller may be paid.
-    // dealExists runs first, then onlyBuyer, so only this deal's buyer gets in.
     function confirmDelivery(uint256 dealId) external dealExists(dealId) onlyBuyer(dealId) {
         // Delivery can only be confirmed while the deal is still open (FUNDED).
         // This also blocks confirming twice or confirming after a dispute.
@@ -120,7 +114,6 @@ contract Escrow {
     }
 
     // 3. openDispute: the buyer or the seller says something is wrong and gives a reason.
-    // We cannot use onlyBuyer or onlySeller here, because either one may call.
     function openDispute(uint256 dealId, string calldata reason) external dealExists(dealId) {
         Deal storage deal = deals[dealId];
 
@@ -158,7 +151,6 @@ contract Escrow {
     function claimRefund(uint256 dealId) external dealExists(dealId) onlyBuyer(dealId) {
         Deal storage deal = deals[dealId];
 
-        // CHECKS: make sure the payout is allowed.
         // Only a REFUNDED deal can be paid back to the buyer.
         require(deal.status == DealStatus.REFUNDED, "Deal is not refunded");
         // The money must not have been sent already (stops a double refund).
@@ -180,14 +172,12 @@ contract Escrow {
     function withdraw(uint256 dealId) external dealExists(dealId) onlySeller(dealId) {
         Deal storage deal = deals[dealId];
 
-        // CHECKS: make sure the payout is allowed.
         // Only a COMPLETED deal can be paid to the seller.
         require(deal.status == DealStatus.COMPLETED, "Deal is not completed");
         // The money must not have been sent already (stops a double payout).
         require(!deal.paidOut, "Already paid out");
 
         // EFFECTS: update our own records BEFORE sending ETH.
-        // If the seller's contract tries to call withdraw again while receiving the ETH,
         // paidOut is already true, so the second call fails (this stops reentrancy).
         deal.paidOut = true;
 
@@ -200,8 +190,7 @@ contract Escrow {
     }
 
     // 7. verifyDeal: anyone can look at a deal. "view" means it only reads and changes nothing,
-    // so calling it off-chain (like the blue button in Remix) is free. If another contract
-    // calls it inside a transaction, it still costs gas.
+    // so calling it off-chain is free. If another contract
     // dealExists makes it revert with "Deal not found" for an unknown ID.
     function verifyDeal(uint256 dealId)
         external
@@ -209,14 +198,12 @@ contract Escrow {
         dealExists(dealId)
         returns (DealStatus status, address buyer, address seller, uint256 amount)
     {
-        // "storage" means we point at the saved deal instead of making a copy.
         Deal storage deal = deals[dealId];
         return (deal.status, deal.buyer, deal.seller, deal.amount);
     }
 
     // ---------------------------------------------------------------
-    // receive(): runs when someone sends plain ETH with no function call.
-    // We reject it so ETH cannot get stuck in the contract by mistake.
+    // We reject receive() so ETH cannot get stuck in the contract by mistake.
     // ---------------------------------------------------------------
     receive() external payable {
         revert("Use createDeal to send ETH");
